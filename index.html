@@ -168,7 +168,7 @@ body[data-kind="movie"] .col[data-status="progress"], body[data-kind="movie"] .t
 .streams-box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .streams-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; min-height: 52px; }
 .streams-toggle { display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; padding: 4px 6px 4px 0; cursor: pointer; border-radius: 8px; min-width: 0; }
-.streams-toggle h2 { font: 700 1.05rem/1.2 var(--display); margin: 0; white-space: nowrap; }
+.streams-toggle h2 { font: 700 1.05rem/1.2 var(--display); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .streams-toggle .chev { color: var(--muted); transition: transform .2s ease; flex: none; }
 .streams-toggle[aria-expanded="false"] .chev { transform: rotate(-90deg); }
 .streams-icon { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none;
@@ -249,6 +249,24 @@ dialog.player { width: min(980px, calc(100vw - 24px)); max-height: calc(100dvh -
       </div>
     </div>
     <div class="streams-track" id="streamsTrack"></div>
+  </div>
+</section>
+
+<section class="streams" id="streams2" hidden aria-label="Second stream videos">
+  <div class="streams-box">
+    <div class="streams-head">
+      <button class="streams-toggle" id="streams2Toggle" type="button" aria-expanded="true" aria-controls="streams2Track">
+        <svg class="chev" width="14" height="14" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        <span class="streams-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+        <h2>More streams</h2><span class="count" id="streams2Count">0</span>
+      </button>
+      <span class="streams-sub" id="streams2Sub"></span>
+      <div class="streams-nav">
+        <button class="navbtn" id="streams2Prev" type="button" aria-label="Earlier videos"><svg width="14" height="14" viewBox="0 0 10 10"><path d="M6.5 1.5L3 5l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+        <button class="navbtn" id="streams2Next" type="button" aria-label="More videos"><svg width="14" height="14" viewBox="0 0 10 10"><path d="M3.5 1.5L7 5 3.5 8.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      </div>
+    </div>
+    <div class="streams-track" id="streams2Track"></div>
   </div>
 </section>
 
@@ -409,7 +427,8 @@ function render() {
       : kind === 'tv' ? plural(mins, 'episode') : kind === 'movie' ? `${fmtRuntime(mins)} watched` : `${fmtHours(mins)} played`;
     document.querySelector(`.tab[data-status="${c.status}"] .count`).textContent = games.length;
   }
-  renderStreams(kind === 'game' ? data.videos : trailerList());
+  renderStreams(kind === 'game' ? data.videos : trailerList(), CARMAIN);
+  renderStreams(kind === 'game' ? data.videos2 : null, CARSECOND);
   const shown = items.filter(matches), all = items.length;
   const done = shown.filter(g => g.status === 'completed').length;
   const totalTxt = !total ? '' : kind === 'tv' ? `<span><b>${total}</b> episodes watched</span>` : kind === 'movie' ? `<span><b>${fmtHours(total)}</b> watched</span>` : data.showHours ? `<span><b>${fmtHours(total)}</b> played</span>` : '';
@@ -473,24 +492,29 @@ function vsWhen(ms) {
   const rel = days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 30 ? `${days} days ago` : '';
   return rel ? `${date} · ${rel}` : date;
 }
-let vsItems = [], vsSig = '', vsPlaying = -1;
-try { if (localStorage.getItem('gs.streams.collapsed') === '1') document.getElementById('streams').classList.add('collapsed'); } catch {}
-function renderStreams(v) {
-  document.querySelector('#streams h2').textContent = (v && v.heading) || 'Streams';
+let vsItems = [], vsPlaying = -1;
+const CARMAIN = { id: 'streams', defaultHeading: 'Streams', items: [], sig: '' };
+const CARSECOND = { id: 'streams2', defaultHeading: 'More streams', items: [], sig: '' };
+for (const C of [CARMAIN, CARSECOND]) {
+  try { if (localStorage.getItem('gs.' + C.id + '.collapsed') === '1') document.getElementById(C.id).classList.add('collapsed'); } catch {}
+}
+function renderStreams(v, C) {
+  C = C || CARMAIN;
+  document.querySelector('#' + C.id + ' h2').textContent = (v && v.heading) || (v && v.title || '').trim() || C.defaultHeading;
   $('#playerPrev').textContent = (v && v.prevLabel) || 'Newer';
   $('#playerNext').textContent = (v && v.nextLabel) || 'Older';
-  const sec = document.getElementById('streams');
+  const sec = document.getElementById(C.id);
   const items = (v && v.items) || [];
   sec.hidden = !items.length;
-  if (!items.length) { vsItems = []; vsSig = ''; return; }
-  document.getElementById('streamsCount').textContent = items.length;
+  if (!items.length) { C.items = []; C.sig = ''; return; }
+  document.getElementById(C.id + 'Count').textContent = items.length;
   const title = (v.title || '').trim();
-  document.getElementById('streamsSub').textContent = v.heading ? title : title && title.toLowerCase() !== 'streams' ? title : '';
-  document.getElementById('streamsToggle').setAttribute('aria-expanded', String(!sec.classList.contains('collapsed')));
+  document.getElementById(C.id + 'Sub').textContent = v.heading ? title : '';
+  document.getElementById(C.id + 'Toggle').setAttribute('aria-expanded', String(!sec.classList.contains('collapsed')));
   const sig = JSON.stringify(items.map(i => [i.id, i.title, i.duration, i.date]));
-  if (sig === vsSig) return;
-  vsSig = sig; vsItems = items;
-  document.getElementById('streamsTrack').innerHTML = items.map((it, i) => {
+  if (sig === C.sig) return;
+  C.sig = sig; C.items = items;
+  document.getElementById(C.id + 'Track').innerHTML = items.map((it, i) => {
     const isNew = it.date && Date.now() - it.date < 3 * 864e5;
     return `<button type="button" class="vcard" data-vi="${i}" aria-label="Play ${esc(it.title)}${it.duration ? ', ' + it.duration : ''}">
       <span class="vthumb"><img src="${vsThumb(it.id)}" alt="" loading="lazy" draggable="false">
@@ -498,17 +522,18 @@ function renderStreams(v) {
         <span class="vplay"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span></span></span>
       <span class="vtitle">${esc(it.title)}</span>${it.date ? `<span class="vdate">${esc(vsWhen(it.date))}</span>` : it.sub ? `<span class="vdate">${esc(it.sub)}</span>` : ''}</button>`;
   }).join('');
-  vsNav();
+  vsNav(C);
 }
-function vsNav() {
-  const t = document.getElementById('streamsTrack');
-  document.getElementById('streamsPrev').disabled = t.scrollLeft <= 2;
-  document.getElementById('streamsNext').disabled = t.scrollLeft + t.clientWidth >= t.scrollWidth - 2;
+function vsNav(C) {
+  C = C || CARMAIN;
+  const t = document.getElementById(C.id + 'Track');
+  if (!t) return;
+  document.getElementById(C.id + 'Prev').disabled = t.scrollLeft <= 2;
+  document.getElementById(C.id + 'Next').disabled = t.scrollLeft + t.clientWidth >= t.scrollWidth - 2;
 }
-(function wireStreams() {
-  const t = document.getElementById('streamsTrack'), sec = document.getElementById('streams');
-  t.addEventListener('scroll', vsNav, { passive: true });
-  addEventListener('resize', vsNav);
+function wireStreams(C) {
+  const t = document.getElementById(C.id + 'Track'), sec = document.getElementById(C.id);
+  t.addEventListener('scroll', () => vsNav(C), { passive: true });
   // A normal mouse wheel scrolls the carousel sideways.
   t.addEventListener('wheel', e => {
     if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
@@ -516,15 +541,20 @@ function vsNav() {
     if (t.scrollLeft !== before) e.preventDefault();
   }, { passive: false });
   const page = dir => t.scrollBy({ left: dir * Math.max(200, t.clientWidth * 0.85), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  document.getElementById('streamsPrev').onclick = () => page(-1);
-  document.getElementById('streamsNext').onclick = () => page(1);
-  document.getElementById('streamsToggle').onclick = () => {
+  document.getElementById(C.id + 'Prev').onclick = () => page(-1);
+  document.getElementById(C.id + 'Next').onclick = () => page(1);
+  document.getElementById(C.id + 'Toggle').onclick = () => {
     const collapsed = sec.classList.toggle('collapsed');
-    document.getElementById('streamsToggle').setAttribute('aria-expanded', String(!collapsed));
-    try { localStorage.setItem('gs.streams.collapsed', collapsed ? '1' : '0'); } catch {}
-    if (!collapsed) vsNav();
+    document.getElementById(C.id + 'Toggle').setAttribute('aria-expanded', String(!collapsed));
+    try { localStorage.setItem('gs.' + C.id + '.collapsed', collapsed ? '1' : '0'); } catch {}
+    if (!collapsed) vsNav(C);
   };
-  t.addEventListener('click', e => { const c = e.target.closest('.vcard'); if (c) vsPlay(Number(c.dataset.vi)); });
+  t.addEventListener('click', e => { const c = e.target.closest('.vcard'); if (c) { vsItems = C.items; vsPlay(Number(c.dataset.vi)); } });
+}
+(function wirePlayer() {
+  addEventListener('resize', () => { vsNav(CARMAIN); vsNav(CARSECOND); });
+  wireStreams(CARMAIN);
+  wireStreams(CARSECOND);
   const dlg = document.getElementById('playerDlg');
   const stop = () => { document.getElementById('playerFrame').innerHTML = ''; vsPlaying = -1; };
   dlg.addEventListener('close', stop);
